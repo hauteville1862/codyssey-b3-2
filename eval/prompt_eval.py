@@ -4,6 +4,10 @@
 임시 폴더에 성격이 다른 Git 변경 7건을 만들고, 각 폴더에서 실제로 `python main.py commit|pr`을 돌린다.
 통과 기준(코드로 채점): 종료 코드 0, 형식 규칙 위반 경고 없음, 잘림 경고 없음, 호출 2회 이하.
 내용이 맞는지(지어낸 이유 등)는 코드로 잴 수 없어서 --show로 답을 보고 사람이 판단한다.
+캐시 주의: 코디세이 서버는 똑같은 요청에 저장해 둔 답을 돌려준다(입력 0토큰). 바로 이어서 다시 돌리면
+새 답이 아니라 저장된 답을 다시 채점하게 되므로, 캐시 여부를 함께 출력한다.
+- 호출 1회: 입력 0토큰이면 캐시 응답으로 본다.
+- 호출 2회(재생성): CLI가 두 호출의 입력 토큰을 합쳐 보여 주므로, 첫 호출이 캐시였는지 판정할 수 없다("판정 불가").
 케이스 문장은 prompts.py에 들어 있지 않다(답을 보여 주고 시험 치지 않게).
 """
 
@@ -79,7 +83,11 @@ def run(case_dir, command):
     broken = "형식 규칙을 지키지 못했습니다" in text
     truncated = "max_tokens에 걸려" in text  # 잘린 초안은 완성된 답이 아니므로 통과로 세지 않는다
     passed = out.returncode == 0 and not broken and not truncated and 1 <= calls <= 2
-    return passed, calls, text
+    if calls == 1:
+        cached = "예" if re.search(r"\(입력 0토큰", text) else "아니요"
+    else:
+        cached = "판정 불가"  # 두 호출의 입력 토큰이 합쳐져 있어 첫 호출이 캐시였는지 알 수 없다
+    return passed, calls, cached, text
 
 
 def main():
@@ -88,19 +96,22 @@ def main():
         return 1
     show = "--show" in sys.argv
     total = passed_count = 0
+    cache_counts = {"예": 0, "아니요": 0, "판정 불가": 0}
     with tempfile.TemporaryDirectory() as base:
         dirs = [(c[0], make_case(base, *c)) for c in CASES]
         for command in ("commit", "pr"):
             print(f"[{command}]")
             for name, d in dirs:
-                ok, calls, text = run(d, command)
+                ok, calls, cached, text = run(d, command)
                 total += 1
                 passed_count += ok
-                print(f"{'OK ' if ok else 'XX '} {name:16} 호출 {calls}회")
+                cache_counts[cached] += 1
+                note = {"예": "  (캐시 응답)", "판정 불가": "  (캐시 판정 불가)"}.get(cached, "")
+                print(f"{'OK ' if ok else 'XX '} {name:16} 호출 {calls}회{note}")
                 if show or not ok:
                     print("\n".join("     " + line for line in text.strip().splitlines()))
             print()
-    print(f"결과: {passed_count}/{total} 통과")
+    print(f"결과: {passed_count}/{total} 통과 (캐시 응답: 예 {cache_counts['예']}건, 아니요 {cache_counts['아니요']}건, 판정 불가 {cache_counts['판정 불가']}건)")
     return 0 if passed_count == total else 1
 
 
