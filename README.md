@@ -366,6 +366,7 @@ prompts.py        commit용·pr용 프롬프트 만들기
 ai_client.py      AI API 호출(REST, urllib). 키 확인, 응답 없음 30초 제한(연결·읽기 단위), 오류별 메시지
 formatter.py      형식 검사(틀린 점 목록) + 구분선 출력
 eval/             평가 자료 (format_cases.py, prompt_eval.py, experiment.py, experiment.md)
+docs/             평가기준별 확인 (E01~E18)
 reviews/          단계별 코드 검수 기록
 PLAN.md           설계 결정(D1~D18)과 이유, 평가기준 대조표
 ```
@@ -386,3 +387,10 @@ python eval/format_cases.py              # 형식 검사 시험 (AI 호출 없�
 python eval/prompt_eval.py --show        # Git 변경 7건으로 commit/pr 실제 실행 (AI 호출 있음)
 python eval/experiment.py                # temperature·max-tokens 실험 (AI 호출 있음)
 ```
+
+## 평가기준별 확인
+
+- [항목 1 기능 동작](docs/항목-1-기능-동작.md) (E01~E07)
+- [항목 2 구조 설계](docs/항목-2-구조-설계.md) (E08~E11)
+- [항목 3 파라미터와 프롬프트](docs/항목-3-파라미터와-프롬프트.md) (E12~E15)
+- [항목 4 검토와 운영](docs/항목-4-검토와-운영.md) (E16~E18)
