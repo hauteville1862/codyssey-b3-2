@@ -20,7 +20,7 @@ API_KEY_ENV = "AI_API_KEY"
 
 DEFAULT_MODEL = "claude-haiku-4"
 DEFAULT_TEMPERATURE = 0.2   # D6: 형식을 지켜야 하는 글이라 매번 비슷하게 나오는 낮은 값
-DEFAULT_MAX_TOKENS = 1000   # D6: 실제로 본 가장 긴 답(약 600)보다 넉넉하되, 초안이 길게 새지 않을 만큼
+DEFAULT_MAX_TOKENS = 1000   # D6: 실제로 본 가장 긴 답(PR 749토큰)보다 넉넉하되, 초안이 길게 새지 않을 만큼
 TIMEOUT_SECONDS = 30        # D17: 이 시간이 지나면 멈춘 것처럼 보이지 않게 끝낸다(자동 재시도 없음)
 
 

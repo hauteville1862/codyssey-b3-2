@@ -2,6 +2,8 @@
 
 사용법: python main.py commit | python main.py pr
 흐름: Git 수집 → (safe-mode) → 프롬프트 → AI 호출 → 형식 검사(틀리면 1번 다시 생성) → 구분선 출력
+종료 코드: 0 성공(변경 없음 포함) / 1 오류(Git·키·첫 API 호출 실패)
+          2 초안은 출력했지만 형식 검증 실패(규칙 위반이 남음, 잘림, 재생성 요청 실패) 또는 명령·옵션 사용법 오류(argparse)
 """
 
 import argparse
@@ -12,6 +14,8 @@ import formatter
 import git_collector
 import prompts
 import safe_mode
+
+EXIT_INVALID = 2  # 초안은 보여 주되, 성공(0)·오류(1)와 구분되게 한다
 
 TARGET_NAME = {"commit": "커밋 메시지를", "pr": "PR 초안을"}
 DONE_NAME = {"commit": "커밋 메시지", "pr": "PR 초안"}
@@ -35,18 +39,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Git 변경 사항으로 커밋 메시지나 PR 초안을 만듭니다.")
     sub = parser.add_subparsers(dest="command", required=True)
     # 옵션은 명령 뒤에 쓴다. 예: python main.py commit --safe-mode
+    # D15: 대시 2개(--temperature)가 기본이고, 미션 예시처럼 대시 1개(-temperature)로 써도 받는다.
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
-        "--safe-mode",
+        "--safe-mode", "-safe-mode",
         action="store_true",
         help=f"diff를 최대 {safe_mode.MAX_FILES}개 파일·{safe_mode.MAX_LINES}줄로 줄이고 키·이메일 모양을 가린 뒤 전송",
     )
     # E10: 코드를 고치지 않고 값만 바꿔 같은 diff로 다시 실행·비교할 수 있게 옵션으로 둔다.
-    common.add_argument("--model", default=ai_client.DEFAULT_MODEL,
+    common.add_argument("--model", "-model", default=ai_client.DEFAULT_MODEL,
                         help=f"사용할 모델 (기본값: {ai_client.DEFAULT_MODEL})")
-    common.add_argument("--temperature", type=_temperature, default=ai_client.DEFAULT_TEMPERATURE,
+    common.add_argument("--temperature", "-temperature", type=_temperature, default=ai_client.DEFAULT_TEMPERATURE,
                         help=f"0~1. 낮을수록 결과가 일정합니다 (기본값: {ai_client.DEFAULT_TEMPERATURE})")
-    common.add_argument("--max-tokens", type=_positive_int, default=ai_client.DEFAULT_MAX_TOKENS,
+    common.add_argument("--max-tokens", "-max-tokens", type=_positive_int, default=ai_client.DEFAULT_MAX_TOKENS,
                         help=f"답의 최대 길이(토큰). 작으면 글이 잘립니다 (기본값: {ai_client.DEFAULT_MAX_TOKENS})")
     sub.add_parser("commit", parents=[common], help="커밋 메시지 초안 생성")
     sub.add_parser("pr", parents=[common], help="PR 제목/본문 초안 생성")
@@ -127,7 +132,12 @@ def main(argv=None) -> int:
             problems, warnings = check(result.text)
 
     print(f"[INFO] AI API 호출 횟수: {calls}회 (입력 {tokens[0]}토큰, 출력 {tokens[1]}토큰)")
-    print(f"[DONE] {DONE_NAME[args.command]} 생성 완료")
+    # 규칙 위반이 남았거나 잘린 초안은 버리지 않고 보여 주되, 성공처럼 보이지 않게 한다.
+    failed = bool(problems) or result.truncated
+    if failed:
+        print(f"[WARN] {DONE_NAME[args.command]} 형식 검증에 실패했습니다. 초안은 아래에 보여 주니, 경고를 확인하고 고쳐서 쓰세요")
+    else:
+        print(f"[DONE] {DONE_NAME[args.command]} 생성 완료")
     print()
     print(formatter.render_commit(result.text) if is_commit else formatter.render_pr(result.text))
     if result.truncated:
@@ -136,7 +146,8 @@ def main(argv=None) -> int:
         print(f"[WARN] 형식 규칙을 지키지 못했습니다: {p}")
     for w in warnings:
         print(f"[WARN] {w}")
-    return 0
+    return EXIT_INVALID if failed else 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
