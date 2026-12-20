@@ -35,7 +35,8 @@ _ASSIGN_COLON = re.compile(r"(?i)(?P<pre>\b" + _NAME + r"""["']?\s*:\s*)(?:""" +
 # 숫자·참거짓처럼 비밀일 수 없는 값은 남긴다(예: max_tokens = 600, -42, 1e3).
 _HARMLESS = re.compile(r"(?i)^([+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?|true|false|none|null|)$")
 
-_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# 이메일 앞부분은 글자나 숫자로 시작해야 한다. 그래야 diff 줄 머리의 +/- 표시까지 지우지 않는다.
+_EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+\-]*@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 
 
 @dataclass
