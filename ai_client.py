@@ -37,8 +37,17 @@ class AIResult:
 
     @property
     def truncated(self) -> bool:
-        """max_tokens에 걸려 답이 중간에 잘렸는가(D7: 잘린 글도 숨기지 않고 보여 준다)."""
-        return self.stop_reason == "max_tokens"
+        """답이 중간에 잘렸는가(D7: 잘린 글도 숨기지 않고 보여 준다).
+
+        - max_tokens: 출력 상한(--max-tokens)에 닿음
+        - model_context_window_exceeded: 입력+출력이 모델의 컨텍스트 창에 닿음
+          (Claude 4.5 이후 모델은 입력+max_tokens가 창을 넘어도 요청을 받고, 생성 중 창이 차면 이 이유로 멈춘다)
+        """
+        return self.stop_reason in ("max_tokens", "model_context_window_exceeded")
+
+    @property
+    def context_exceeded(self) -> bool:
+        return self.stop_reason == "model_context_window_exceeded"
 
 
 def get_api_key() -> str:
@@ -104,7 +113,7 @@ def _http_error_message(status: int, detail: str) -> str:
     if status == 429:
         return f"호출 한도를 넘었습니다(429): 잠시 뒤 다시 실행하세요. 서버 응답: {detail}"
     if status == 400:
-        return f"잘못된 요청(400): 옵션 값을 확인하세요. 서버 응답: {detail}"
+        return f"잘못된 요청(400): 옵션 값이나 입력 길이를 확인하세요(diff가 너무 크면 --safe-mode). 서버 응답: {detail}"
     if status >= 500:
         return f"AI 서버 오류({status}): 잠시 뒤 다시 실행하세요. 서버 응답: {detail}"
     return f"API 호출 실패({status}): {detail}"
