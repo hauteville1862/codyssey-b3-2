@@ -71,7 +71,7 @@ def main(argv=None) -> int:
         print(f"[INFO] 현재 브랜치: {changes.branch}")
 
     if not changes.has_changes:
-        print(f"[INFO] 변경 사항이 없습니다. {TARGET_NAME[args.command]} 생성하지 않고 종료합니다.")
+        print(f"[INFO] 변경 사항이 없습니다. {TARGET_NAME[args.command]} 생성하지 않고 종료합니다. (AI API 호출 0회)")
         return 0
 
     print(f"[INFO] Git status 수집 완료: {len(changes.files)}개 파일 변경 감지")
@@ -141,7 +141,10 @@ def main(argv=None) -> int:
     print()
     print(formatter.render_commit(result.text) if is_commit else formatter.render_pr(result.text))
     if result.truncated:
-        print("[WARN] max_tokens에 걸려 답이 잘렸습니다. --max-tokens를 늘려 보세요")
+        if result.context_exceeded:
+            print("[WARN] 컨텍스트 창이 가득 차 답이 잘렸습니다. --safe-mode로 보낼 diff를 줄여 보세요")
+        else:
+            print("[WARN] max_tokens에 걸려 답이 잘렸습니다. --max-tokens를 늘려 보세요")
     for p in problems:
         print(f"[WARN] 형식 규칙을 지키지 못했습니다: {p}")
     for w in warnings:
