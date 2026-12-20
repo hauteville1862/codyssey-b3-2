@@ -1,13 +1,14 @@
 """커밋 메시지 / PR 초안 생성 CLI.
 
 사용법: python main.py commit | python main.py pr
-(5단계: commit/pr 프롬프트까지. 형식 검사와 구분선 출력은 6단계에서 붙인다.)
+흐름: Git 수집 → (safe-mode) → 프롬프트 → AI 호출 → 형식 검사(틀리면 1번 다시 생성) → 구분선 출력
 """
 
 import argparse
 import sys
 
 import ai_client
+import formatter
 import git_collector
 import prompts
 import safe_mode
@@ -85,23 +86,57 @@ def main(argv=None) -> int:
         print(f"[ERROR] {e}")
         return 1
 
-    build = prompts.build_commit if args.command == "commit" else prompts.build_pr
-    system, user = build(changes, report)
+    is_commit = args.command == "commit"
+    build = prompts.build_commit if is_commit else prompts.build_pr
+    paths = [path for _, path in changes.files]
+
+    def check(text):
+        return formatter.check_commit(text, paths) if is_commit else formatter.check_pr(text)
+
+    def ask(problems=None):
+        system, user = build(changes, report, problems)
+        return ai_client.generate(system, user, args.model, args.temperature, args.max_tokens, api_key=api_key)
+
     print(f"[INFO] AI API 요청 중... (model={args.model}, temperature={args.temperature}, "
           f"max_tokens={args.max_tokens})")
+    calls = 1
     try:
-        result = ai_client.generate(system, user, args.model, args.temperature, args.max_tokens, api_key=api_key)
+        result = ask()
     except ai_client.AIError as e:
-        print("[INFO] AI API 호출 횟수: 1회")
+        print(f"[INFO] AI API 호출 횟수: {calls}회")
         print(f"[ERROR] {e}")
         return 1
-    print(f"[INFO] AI API 호출 횟수: 1회 (입력 {result.input_tokens}토큰, 출력 {result.output_tokens}토큰)")
+    tokens = [result.input_tokens, result.output_tokens]
+    problems, warnings = check(result.text)
+
+    # D7: 규칙을 어겼으면 틀린 점을 붙여 1번만 다시 쓴다(호출은 최대 2번).
+    # 잘린 답은 다시 보내도 또 잘리므로 다시 쓰지 않고, 잘린 글과 경고를 그대로 보여 준다.
+    if problems and not result.truncated:
+        print(f"[WARN] 형식 규칙 위반 {len(problems)}건 → 틀린 점을 알려 주고 1번 다시 생성합니다")
+        for p in problems:
+            print(f"       - {p}")
+        calls = 2
+        try:
+            retry = ask(problems)
+        except ai_client.AIError as e:
+            # 다시 쓰기가 실패하면 첫 답을 버리지 않고 경고와 함께 보여 준다.
+            print(f"[WARN] 다시 생성 실패: {e} → 첫 번째 답을 보여 줍니다")
+        else:
+            tokens = [tokens[0] + retry.input_tokens, tokens[1] + retry.output_tokens]
+            result = retry
+            problems, warnings = check(result.text)
+
+    print(f"[INFO] AI API 호출 횟수: {calls}회 (입력 {tokens[0]}토큰, 출력 {tokens[1]}토큰)")
     print(f"[DONE] {DONE_NAME[args.command]} 생성 완료")
-    print(result.text)
+    print()
+    print(formatter.render_commit(result.text) if is_commit else formatter.render_pr(result.text))
     if result.truncated:
         print("[WARN] max_tokens에 걸려 답이 잘렸습니다. --max-tokens를 늘려 보세요")
+    for p in problems:
+        print(f"[WARN] 형식 규칙을 지키지 못했습니다: {p}")
+    for w in warnings:
+        print(f"[WARN] {w}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
